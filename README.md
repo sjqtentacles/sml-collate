@@ -7,41 +7,61 @@ strings according to human linguistic expectations — accented letters near the
 base letters, case-folded, with punctuation at appropriate positions — rather
 than raw byte order.
 
-## API sketch
+## API
 
 ```sml
-(* Generate a collation sort key (opaque binary string) *)
-val k1 : string = Collate.sortKey "résumé"
-val k2 : string = Collate.sortKey "resume"
-(* String.compare (k1, k2) puts "resume" before "résumé" *)
+val sortKey         : string -> string          (* opaque binary key; String.compare matches `compare` *)
+val primaryKey      : string -> string          (* base letters only (case- and accent-insensitive) *)
+val stripDiacritics : string -> string          (* NFD then drop combining marks *)
+val compare         : string * string -> order   (* multi-level: base, then accent, then case *)
+val sort            : string list -> string list (* stable *)
+val sortBy          : ('a -> string) -> 'a list -> 'a list
+```
 
-(* Direct comparison *)
-val ord : order = Collate.compare ("café", "cafe")  (* GREATER *)
+```sml
+(* Diacritic-insensitive base form *)
+Collate.stripDiacritics "résumé"     (* "resume" *)
 
-(* Sort a list of strings linguistically *)
-val sorted : string list = Collate.sort
-  ["Zebra", "apple", "Ångström", "banana", "ångström"]
-(* ["apple", "Ångström", "ångström", "banana", "Zebra"] *)
+(* Multi-level comparison: a primary tie is broken by accents, then by case *)
+Collate.compare ("resume", "résumé")  (* LESS  — accent breaks the tie *)
+Collate.compare ("abc", "Abc")        (* LESS  — lowercase before uppercase *)
+
+(* Sort keys: String.compare on keys agrees with Collate.compare *)
+val k1 = Collate.sortKey "résumé"
+val k2 = Collate.sortKey "resume"
+(* String.compare (k2, k1) = LESS *)
+
+(* Sort a list of strings linguistically (accented variants near their base) *)
+Collate.sort ["zoo", "café", "apple", "cafe"]
+(* ["apple", "cafe", "café", "zoo"] *)
+
+(* Sort records/tuples by a string projection *)
+Collate.sortBy #2 [(3, "cherry"), (1, "apple"), (2, "Banana")]
+(* [(1,"apple"), (2,"Banana"), (3,"cherry")] *)
 ```
 
 ## Algorithm
 
-Sort keys are computed via a simplified Unicode Collation Algorithm (UCA)
-approximation: NFD decomposition → character weight lookup → multi-level
-comparison (primary: base letter; secondary: diacritic; tertiary: case).
-Full CLDR locale tailoring is not implemented.
+Multi-level comparison built on `sml-unicode`:
+
+1. **Primary** — NFD-decompose, drop combining marks (U+0300..U+036F), and
+   case-fold. Base letters only, so `resume`, `Resume`, and `résumé` tie here.
+2. **Secondary** — NFD form with accents retained (case-folded), so a primary
+   tie is broken by diacritics (plain before accented).
+3. **Tertiary** — case, with lowercase ordered before uppercase.
+
+`sortKey` packs the three levels into one binary string (separated by `\001`)
+so `String.compare` on keys reproduces `compare`. Full CLDR locale tailoring is
+not implemented.
 
 ## Known limitations
 
-- **ASCII-first approximation**: the full Unicode weight tables are not
-  embedded; characters outside the Latin-1 supplement may fall back to
-  codepoint order for their secondary/tertiary weights.
-- **No locale tailoring**: Swedish `ä/ö/å` sort after `z` per Swedish rules,
-  but this library uses root-locale ordering where they sort near `a/o/a`.
-- **Not stable across library versions**: sort keys may change as collation
-  tables are updated; do not persist sort keys to disk.
-- Strings are expected to be valid UTF-8; invalid sequences are passed through
-  as byte values.
+- **No locale tailoring**: uses a root-locale-style ordering. Swedish `ä/ö/å`
+  sort near `a/o/a` here, not after `z` as Swedish rules require.
+- Diacritic stripping covers the combining-marks block emitted by NFD over the
+  Unicode subset shipped in `sml-unicode`; characters whose decompositions are
+  not in that subset fall back to their own weights.
+- Strings are expected to be valid UTF-8.
 
 ## Installing with smlpkg
 
@@ -72,10 +92,10 @@ sml.pkg
 Makefile
 lib/github.com/sjqtentacles/sml-collate/
   collate.sig     COLLATE signature
-  collate.sml     sortKey + compare + sort
+  collate.sml     stripDiacritics + primary/secondary/tertiary keys + compare/sort
   collate.mlb
 test/
-  test.sml        linguistic ordering tests
+  test.sml        stripDiacritics, multi-level compare, sort, sortBy
 ```
 
 ## License
