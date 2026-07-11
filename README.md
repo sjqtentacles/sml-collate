@@ -76,6 +76,41 @@ Reference from your `.mlb`:
 lib/github.com/sjqtentacles/sml-collate/collate.mlb
 ```
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+exercises `stripDiacritics`, `primaryKey`, `sortKey`, `compare`, `sort`, and
+`sortBy` over literal strings with accents (given as explicit UTF-8 byte
+sequences, so the demo source itself stays plain ASCII) (output is
+byte-identical under MLton and Poly/ML):
+
+```
+stripDiacritics:
+  stripDiacritics resume_acc = resume
+  stripDiacritics cafe_acc   = cafe
+
+primaryKey folds case and accents:
+  primaryKey "resume"  = resume
+  primaryKey resume_acc = resume
+  primaryKey "resume" = primaryKey resume_acc?     = true
+  primaryKey "Resume" = primaryKey "resume"? = true
+
+sortKey: String.compare on keys matches compare on the strings:
+  sortKey order(resume, resume_acc) matches compare? = true
+
+compare: accent breaks a primary tie, case breaks a tie after that:
+  compare (resume, resume_acc) = LESS
+  compare (abc, Abd)            = LESS
+  compare (abc, Abc)            = LESS
+
+sort (stable, multi-level):
+  input  = [café, zoo, cafe, apple, résumé, resume]
+  sorted = [apple, cafe, café, resume, résumé, zoo]
+
+sortBy on a name/age projection:
+  sortBy #1 = [alice:25, Amy:40, Bob:30]
+```
+
 ## Building and testing
 
 ```sh
