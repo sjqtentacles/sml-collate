@@ -46,12 +46,14 @@ Multi-level comparison built on `sml-unicode`:
 
 1. **Primary** — NFD-decompose, drop combining marks (U+0300..U+036F), and
    case-fold. Base letters only, so `resume`, `Resume`, and `résumé` tie here.
-2. **Secondary** — NFD form with accents retained (case-folded), so a primary
-   tie is broken by diacritics (plain before accented).
-3. **Tertiary** — case, with lowercase ordered before uppercase.
+2. **Secondary** — the combining marks of the NFD form and their positions, so a
+   primary tie is broken by diacritics (plain before accented).
+3. **Tertiary** — case of each base character, with lowercase ordered before
+   uppercase.
 
-`sortKey` packs the three levels into one binary string (separated by `\001`)
-so `String.compare` on keys reproduces `compare`. Full CLDR locale tailoring is
+Canonically equivalent strings (precomposed `é` and `e` + U+0301) compare
+`EQUAL`. `sortKey` packs the three levels into one binary string (separated by
+`\000`, with `\000` and `\001` in the text escaped) so `String.compare` on keys reproduces `compare`. Full CLDR locale tailoring is
 not implemented.
 
 ## Known limitations
