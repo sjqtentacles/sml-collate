@@ -21,27 +21,35 @@ struct
         val base = List.filter (fn cp => not (isCombining cp)) cps
     in Unicode.encodeUtf8 (fold base) end
 
-  (* secondary: keep accents (distinguishes café from cafe), but fold case *)
+  (* secondary: accents only. Every base character becomes the same low byte,
+     so a combining mark always sorts after "no mark here", whatever character
+     follows in the other string. *)
   fun secondaryKey s =
-    let val lowered = String.map Char.toLower s
-        val cps = nfd (Unicode.decodeUtf8 lowered)
-    in Unicode.encodeUtf8 (fold cps) end
-
-  (* tertiary: distinguish case with lowercase sorting before uppercase. We emit,
-     per character, the lowercased byte followed by a case flag (0 = lower/other,
-     1 = upper), so "abc" < "Abc". *)
-  fun tertiaryKey s =
     String.concat
-      (List.map (fn c =>
-        let val lc = Char.toLower c
-            val flag = if Char.isUpper c then #"\001" else #"\000"
-        in String.implode [lc, flag] end)
-       (String.explode s))
+      (List.map (fn cp => if isCombining cp then Unicode.encodeUtf8 [cp] else "\002")
+                (nfd (Unicode.decodeUtf8 s)))
 
-  (* A single binary key whose String.compare matches `compare`'s three levels,
-     using \001 as a level separator that cannot appear in normal text keys. *)
+  (* tertiary: one case flag per base character, lowercase before uppercase, so
+     "abc" < "Abc". Final sigma folds to sigma but is itself lowercase; its own
+     flag keeps it distinct from capital sigma. *)
+  fun tertiaryKey s =
+    let fun flag cp = if cp = 0x3C2 then #"\003"
+                      else if fold [cp] <> [cp] then #"\004"
+                      else #"\002"
+        val base = List.filter (fn cp => not (isCombining cp))
+                               (nfd (Unicode.decodeUtf8 s))
+    in String.implode (List.map flag base) end
+
+  (* A single binary key whose String.compare matches `compare`'s three levels.
+     \000 separates the levels; \000 and \001 inside the primary key are escaped,
+     keeping their order (the other two keys never contain them). *)
   fun sortKey s =
-    String.concatWith "\001" [primaryKey s, secondaryKey s, tertiaryKey s]
+    let fun escape #"\000" = "\001\001"
+          | escape #"\001" = "\001\002"
+          | escape c = String.str c
+    in String.concatWith "\000"
+         [String.translate escape (primaryKey s), secondaryKey s, tertiaryKey s]
+    end
 
   fun compare (a, b) =
     case String.compare (primaryKey a, primaryKey b) of

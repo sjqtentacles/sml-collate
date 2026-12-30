@@ -55,5 +55,42 @@ struct
     val pairs = [(3, "cherry"), (1, "apple"), (2, "Banana")]
     val () = checkIntList "sortBy snd -> apple,Banana,cherry"
                ([1,2,3], List.map #1 (C.sortBy #2 pairs))
+
+    (* `compare` and `String.compare` on the sort keys must both give `e` *)
+    fun checkBoth name (e, (a, b)) =
+      (checkOrd name (e, C.compare (a, b));
+       checkOrd (name ^ " (keys)") (e, String.compare (C.sortKey a, C.sortKey b)))
+    val e_acute = bytes [0xC3, 0xA9]
+    val E_acute = bytes [0xC3, 0x89]
+    val e_combining = bytes [0x65, 0xCC, 0x81]
+    val quote = bytes [0xE2, 0x80, 0x99]             (* U+2019 *)
+    val alpha = bytes [0xCE, 0xB1]
+
+    val () = section "plain before accented, whatever follows"
+    val () = checkBoth "cafe's < cafe-acute's, curly quote"
+               (LESS, ("cafe" ^ quote ^ "s", cafe_acc ^ quote ^ "s"))
+    val () = checkBoth "before a Greek letter" (LESS, ("e" ^ alpha, e_acute ^ alpha))
+    val () = checkBoth "before an ASCII letter" (LESS, ("es", e_acute ^ "s"))
+    val () = checkBoth "accent beats case" (LESS, ("E" ^ quote, e_acute ^ quote))
+
+    val () = section "case of non-ASCII letters"
+    val () = checkBoth "e-acute < E-acute" (LESS, (e_acute, E_acute))
+    val () = checkBoth "Greek alpha < Alpha" (LESS, (alpha, bytes [0xCE, 0x91]))
+    val () = checkBoth "o-slash < O-slash" (LESS, (bytes [0xC3, 0xB8], bytes [0xC3, 0x98]))
+    val () = checkBoth "final sigma < capital sigma"
+               (LESS, (bytes [0xCF, 0x82], bytes [0xCE, 0xA3]))
+    val () = checkBoth "sigma < final sigma"
+               (LESS, (bytes [0xCF, 0x83], bytes [0xCF, 0x82]))
+
+    val () = section "canonically equivalent strings are equal"
+    val () = checkBoth "e-acute = e + U+0301" (EQUAL, (e_acute, e_combining))
+    val () = checkBoth "inside a word" (EQUAL, (cafe_acc ^ "s", "caf" ^ e_combining ^ "s"))
+
+    val () = section "sortKey with control characters"
+    val () = checkBoth "a < a NUL" (LESS, ("a", "a\000"))
+    val () = checkBoth "a < a U+0001" (LESS, ("a", "a\001"))
+    val () = checkBoth "a NUL b < a U+0001" (LESS, ("a\000b", "a\001"))
+    val () = checkBoth "a U+0001 < a U+0002" (LESS, ("a\001", "a\002"))
+    val () = checkBoth "A < a NUL" (LESS, ("A", "a\000"))
   in Harness.run () end
 end

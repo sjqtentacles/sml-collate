@@ -16,7 +16,8 @@ sig
 
   (* Multi-level comparison: primary (base letters, case-insensitive,
      accent-insensitive) first, then a secondary level that distinguishes
-     accents, then a tertiary level that distinguishes case. So
+     accents, then a tertiary level that distinguishes case (lowercase first).
+     Canonically equivalent strings compare EQUAL. So
        "resume" < "résumé"   (accent breaks a primary tie)
        "abc"    < "abd"       (base letters differ at the primary level) *)
   val compare : string * string -> order
